@@ -1,4 +1,4 @@
-# Qol - Jo5-k — 0.1.1
+# Qol - Jo5-k — 0.1.2
 
 Qualidade de vida opcional para Pokémon Emerald, Ruby, Sapphire, FireRed e LeafGreen no G1R **0.3.97+ / API 3**.
 
@@ -9,7 +9,7 @@ Copie a pasta `qol_jo5k` do ZIP para `mods/`. Ative o mod no gerenciador. Acesse
 | Enfermeira sem conversa | Aceita a cura sem pergunta ou diálogo; preserva a máquina, cura, flags, estatísticas e liberação dos controles. Ligada por padrão. |
 | Experiência individual / grupo | Nativa ou 50% para os participantes e 50% divididos entre os demais aptos, independentemente de Exp. Share. Um único apto recebe tudo. Vários participantes dividem a metade deles. Ovos, desmaiados e nível 100 não recebem XP. |
 | TMs reutilizáveis | Não gasta o TM ao ensinar, inclusive ao substituir um golpe. Venda/descarte continuam normais. |
-| HMs sem aprender o golpe | Permite ações de campo sem ocupar golpes do Pokémon. Mantém insígnias, terreno e destinos liberados. Inclui atalhos no submenu do Pokémon. Não modifica o moveset. |
+| HMs sem aprender o golpe | Permite ações de campo sem ocupar golpes do Pokémon. Em Ruby, Sapphire e Emerald, o atalho requer a HM na mochila e a insígnia correspondente. Mantém as regras de terreno e destinos liberados. Inclui atalhos no submenu do Pokémon. Não modifica o moveset. |
 | Desativar ajuda L/R | Bloqueia a ajuda modal nativa de FRLG; não remove outros usos dos botões. |
 | Curar após captura | Cura o Pokémon capturado e seus PP, inclusive quando enviado ao PC. |
 | Captura garantida | Garante a rolagem de captura em batalhas selvagens elegíveis; não habilita captura de treinadores. |

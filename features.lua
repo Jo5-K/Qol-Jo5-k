@@ -22,6 +22,7 @@ return function(mod,option)
   if not results[1]then error(results[2],0)end;return unpack(results,2,results.n)
  end
  local Items=require('src.core.game3.items_data')
+ local Bag=require('src.core.game3.bag')
  wrap(require('src.core.game3.item_use'),'useTm',function(nextFn,...)return tmScope(nextFn,...)end)
  wrap(require('src.core.game3.battle.learn_move'),'begin',function(nextFn,opts,...)
   if tmDepth<=0 or type(opts)~='table'or type(opts.onDone)~='function'then return nextFn(opts,...)end
@@ -29,7 +30,7 @@ return function(mod,option)
   copy.onDone=function(...)return tmScope(opts.onDone,...)end
   return nextFn(copy,...)
  end)
- wrap(require('src.core.game3.bag'),'remove',function(nextFn,bag,id,qty)
+ wrap(Bag,'remove',function(nextFn,bag,id,qty)
   if tmDepth>0 and enabled('reusable_tms')and Items.isTm(id)and not Items.isHm(id)then return true end
   return nextFn(bag,id,qty)
  end)
@@ -52,19 +53,37 @@ return function(mod,option)
   if not result[1] then error(result[2],0) end
   return unpack(result,2,result.n)
  end)
- local hm={CUT=true,FLY=true,SURF=true,STRENGTH=true,FLASH=true,ROCK_SMASH=true,WATERFALL=true,DIVE=true}
+ local gameVersion=require('src.core.GameVersion').get()
+ local hoenn=gameVersion=='ruby' or gameVersion=='sapphire' or gameVersion=='emerald'
+ local Space=require('src.core.game3.scripting.space')
+ local hmMoves={'CUT','FLY','SURF','STRENGTH','FLASH','ROCK_SMASH','WATERFALL','DIVE'}
+ local hmItems={}
+ for index,move in ipairs(hmMoves)do hmItems[move]=Items.FIRST_HM+index-1 end
+ local function hmUnlocked(move,context)
+  context=context or {}
+  local activeSession=context.session or session()
+  if hoenn and not (activeSession and Bag.has(activeSession.bag,hmItems[move]))then return false end
+  return FieldMoves.hasBadge({
+   store=context.store or Space.store,
+   ctx=context.ctx or (Space.vm and Space.vm.ctx),
+   session=activeSession,
+  },move)
+ end
  mod.hooks:wrap('fieldmove.eligibility',function(nextFn,move,ctx)
   local native=nextFn(move,ctx)
-  if native or not enabled('hm_without_move')or not hm[move]then return native end
+  if native or not enabled('hm_without_move')or not hmItems[move]then return native end
+  if hoenn and not hmUnlocked(move,ctx)then return native end
   for _,mon in ipairs(ctx.party or {})do if not mon.egg and not mon.isEgg and (tonumber(mon.hp)or 0)>0 then return mon end end
  end)
  mod.hooks:wrap('script.command',function(nextFn,ctx,op,row)
   local move=FieldMoves.normalizeMoveId and FieldMoves.normalizeMoveId(row and(row.move or row[1]))
   local name=move and FieldMoves.MOVE_NAME_BY_ID[move]
-  if op~='checkpartymove'or not enabled('hm_without_move')or not hm[name]then return nextFn(ctx,op,row)end
-  local Space=require('src.core.game3.scripting.space');local vm=Space.getVm()
+  if op~='checkpartymove'or not enabled('hm_without_move')or not hmItems[name]then return nextFn(ctx,op,row)end
+  local vm=Space.getVm()
   if not vm then return nextFn(ctx,op,row)end
-  local party=session()and session().party or {}
+  local activeSession=session()
+  if hoenn and not hmUnlocked(name,{store=vm.store,ctx=vm.ctx,session=activeSession})then return nextFn(ctx,op,row)end
+  local party=activeSession and activeSession.party or {}
   local Flags=require('src.core.game3.scripting.flags')
   for i,mon in ipairs(party)do
    if not mon.isEgg and not mon.egg and (tonumber(mon.hp)or 0)>0 then
@@ -80,13 +99,16 @@ return function(mod,option)
   if not enabled('hm_without_move')or(ctx and ctx.battle)then return rows end
   local raw=PartyMenu._party and PartyMenu._party[PartyMenu.cursor]
   if not raw or raw.isEgg or raw.egg or (tonumber(raw.hp)or 0)<=0 then return rows end
-  local Space=require('src.core.game3.scripting.space')
   local existing={};for _,r in ipairs(rows or {})do if r.action then existing[r.action]=true end end
-  for _,name in ipairs({'CUT','FLY','SURF','STRENGTH','FLASH','ROCK_SMASH','WATERFALL','DIVE'})do
+  for _,name in ipairs(hmMoves)do
    local action=name:gsub('_',' ')
-   if not existing[action]and FieldMoves.hasBadge({store=Space.store,session=session()},name)then
+   if not existing[action]and hmUnlocked(name,{session=PartyMenu._session})then
     local move=mod.content.moves:get(name)
     rows[#rows+1]={label=(move and move.name)or action,onSelect=function()
+     if hoenn and not hmUnlocked(name,{session=PartyMenu._session})then
+      PartyMenu.showStdMessage(require('src.core.game3.rom_text').plain('gText_CantUseHere'))
+      return
+     end
      local Field=require('src.core.game3.field');local Map=require('src.core.game3.map');local Player=require('src.core.game3.player')
      local Collision=require('src.core.game3.collision');local Objects=require('src.core.game3.objects')
      local delta=({up={0,-1},down={0,1},left={-1,0},right={1,0}})[Player.facing or 'down']or {0,1}

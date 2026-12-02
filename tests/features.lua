@@ -2,7 +2,10 @@ local root=assert(arg[1]);local options={};local hooks={};local state={wild=true
 local function module(name,t)package.loaded[name]=t;return t end
 local nativeCalls={}
 local function count(name,result)return function(...)nativeCalls[name]=(nativeCalls[name]or 0)+1;return result end end
-local Bag=module('src.core.game3.bag',{remove=count('remove',true)})
+local Bag=module('src.core.game3.bag',{
+ remove=count('remove',true),
+ has=function(bag,id)return (bag and bag[id] or 0)>0 end,
+})
 local learnedCallback
 local Learn=module('src.core.game3.battle.learn_move',{begin=function(opts)learnedCallback=opts.onDone end})
 local Use=module('src.core.game3.item_use',{useTm=function(_,bag,id,slot)
@@ -10,10 +13,22 @@ local Use=module('src.core.game3.item_use',{useTm=function(_,bag,id,slot)
  return true,'tm',nil,'last'
 end})
 local Battle=module('src.core.game3.battle',{getState=function()return state end})
-module('src.core.game3.runtime',{getSession=function()return {}end})
+local activeSession={bag={},party={}}
+local gameVersion='emerald'
+module('src.core.game3.runtime',{getSession=function()return activeSession end})
+module('src.core.GameVersion',{get=function()return gameVersion end})
 module('src.core.Game3',{})
-module('src.core.game3.items_data',{isTm=function(id)return id>=289 and id<=338 end,isHm=function(id)return id>=339 end})
-module('src.core.game3.field_moves',{})
+module('src.core.game3.items_data',{FIRST_HM=339,isTm=function(id)return id>=289 and id<=338 end,isHm=function(id)return id>=339 end})
+local store={badges={},vars={}}
+local vm={store=store,ctx={}}
+module('src.core.game3.scripting.space',{store=store,vm=vm,getVm=function()return vm end})
+module('src.core.game3.scripting.flags',{setVar=function(target,_,key,value)target.vars[key]=value end})
+local moves={'CUT','FLY','SURF','STRENGTH','FLASH','ROCK_SMASH','WATERFALL','DIVE'}
+module('src.core.game3.field_moves',{
+ MOVE_NAME_BY_ID=moves,
+ normalizeMoveId=function(move)return move end,
+ hasBadge=function(context,move)return context.store.badges[move]==true end,
+})
 local PartyMenu=module('src.ui.game3.party_menu',{open=true,mode='action',actionCursor=1})
 local nativeDraw=function()
  if PartyMenu.drawError then error('draw failed') end
@@ -31,7 +46,7 @@ local View=module('src.core.game3.field_view',{flashRadius=function()return 50 e
 local Message=module('src.ui.game3.message',{show=function(_,opts)return opts end,tick=count('tick'),isTyping=function()return true end,isRsFieldAutoScroll=function()return false end,skipReveal=count('skip')})
 local Rs=module('src.ui.game3.rs.field_auto_scroll_message',{open=function()return true end,tick=count('rsTick'),isPrinting=function()return false end})
 local TB=module('src.render.TextBox',{new=function(_,_,_,opts)return opts end})
-local mod={id='qol_jo5k',hooks={wrap=function(_,name,fn)hooks[name]=fn end},content={}}
+local mod={id='qol_jo5k',hooks={wrap=function(_,name,fn)hooks[name]=fn end},content={moves={get=function()end}}}
 local function option(k,d)if options[k]~=nil then return options[k]end;return d end
 local stop=assert(loadfile(root..'/features.lua'))()(mod,option)
 Use.useTm({}, {},289,1);assert(nativeCalls.remove==1,'native TM consumed')
@@ -69,8 +84,49 @@ PartyMenu.mode='action'
 PartyMenu.ACTIONS={'SUMMARY','CANCEL'}
 assert(PartyMenu.draw()==PartyMenu.ACTIONS,'short lists retain their original layout')
 options.hm_without_move=true
-local candidate={hp=10,isEgg=false};assert(hooks['fieldmove.eligibility'](function()end,'SURF',{party={candidate}})==candidate)
-assert(hooks['fieldmove.eligibility'](function()end,'TELEPORT',{party={candidate}})==nil,'only HMs bypass learned move')
+local candidate={hp=10,species=25}
+activeSession.party={candidate}
+PartyMenu._party=activeSession.party
+PartyMenu._session=activeSession
+PartyMenu.cursor=1
+local function nativeScript()return 'native' end
+local function nativeRows(_,rows)return rows end
+local function nativeEligibility()end
+local function assertHmState(index,canUse)
+ local move=moves[index]
+ local eligible=hooks['fieldmove.eligibility'](nativeEligibility,move,{party=activeSession.party})
+ assert(eligible==(canUse and candidate or nil),move..' field eligibility')
+ local native={action='SUMMARY'}
+ local rows=hooks['ui.party.submenu'](nativeRows,nil,{native},candidate,{})
+ assert(rows[1]==native and #rows==(canUse and 2 or 1),move..' submenu availability')
+ store.vars={}
+ local result=hooks['script.command'](nativeScript,{},'checkpartymove',{move=index})
+ if canUse then
+  assert(result==false and store.vars[0x800D]==0 and store.vars[0x8004]==25,move..' script fallback')
+ else
+  assert(result=='native' and next(store.vars)==nil,move..' native script result')
+ end
+end
+for _,version in ipairs({'emerald','ruby','sapphire'})do
+ stop()
+ gameVersion=version
+ stop=assert(loadfile(root..'/features.lua'))()(mod,option)
+ for index,move in ipairs(moves)do
+  local item=338+index
+  assertHmState(index,false)
+  activeSession.bag[item]=1
+  assertHmState(index,false)
+  activeSession.bag[item]=nil
+  store.badges[move]=true
+  assertHmState(index,false)
+  activeSession.bag[item]=1
+  assertHmState(index,true)
+  activeSession.bag[item]=nil
+  store.badges[move]=nil
+ end
+end
+assert(hooks['fieldmove.eligibility'](nativeEligibility,'TELEPORT',{party={candidate}})==nil)
+assert(hooks['fieldmove.eligibility'](function()return candidate end,'SURF',{party={candidate}})==candidate)
 stop();stop();assert(Prize.calc()==100 and View.flashRadius()==50 and Message.show('text',{}).speed==nil,'native methods restored')
 assert(PartyMenu.draw==nativeDraw,'party renderer restored when QoL unloads')
 local build=assert(loadfile(root..'/settings.lua'))();local en,pt=build('en'),build('pt-BR');assert(#en==14 and #pt==14)
