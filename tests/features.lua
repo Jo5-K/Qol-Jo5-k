@@ -14,6 +14,12 @@ module('src.core.game3.runtime',{getSession=function()return {}end})
 module('src.core.Game3',{})
 module('src.core.game3.items_data',{isTm=function(id)return id>=289 and id<=338 end,isHm=function(id)return id>=339 end})
 module('src.core.game3.field_moves',{})
+local PartyMenu=module('src.ui.game3.party_menu',{open=true,mode='action',actionCursor=1})
+local nativeDraw=function()
+ if PartyMenu.drawError then error('draw failed') end
+ return PartyMenu.ACTIONS,PartyMenu.actionCursor
+end
+PartyMenu.draw=nativeDraw
 local Help=module('src.ui.game3.help_system',{update=count('help',true),show=count('show',true),isOpen=function()return false end})
 local caught={success=true,mon={hp=1,maxHp=40,status='poison'}}
 local Catch=module('src.core.game3.battle.catching',{storeCaught=function()return caught end})
@@ -45,12 +51,31 @@ options.instant_eggs=true;local count,slot=Daycare.step({party={{hp=10},{isEgg=t
 options.instant_eggs=false;assert(select(2,Daycare.step({party={{isEgg=true}}}))==nil)
 options.auto_flash=true;assert(View.flashRadius()==nil);options.auto_flash=false;assert(View.flashRadius()==50)
 options.instant_text=true;assert(Message.show('text',{}).speed==0);Message.tick();assert(nativeCalls.skip==1);assert(TB.new({},'text',nil,{}).noLetterDelay)
+local actions={'SUMMARY','SWITCH','ITEM','CUT','FLY','SURF','STRENGTH','FLASH','ROCK SMASH','WATERFALL','DIVE','CANCEL'}
+PartyMenu.ACTIONS=actions
+for cursor=1,#actions do
+ PartyMenu.actionCursor=cursor
+ local visible,selection=PartyMenu.draw()
+ assert(#visible==8 and visible[selection]==actions[cursor],'selected action stays within the visible rows')
+ assert(PartyMenu.ACTIONS==actions and PartyMenu.actionCursor==cursor,'absolute selection is restored for input')
+end
+PartyMenu.drawError=true
+assert(not pcall(PartyMenu.draw))
+assert(PartyMenu.ACTIONS==actions and PartyMenu.actionCursor==#actions,'draw failure restores native state')
+PartyMenu.drawError=false
+PartyMenu.mode='item_action'
+assert(PartyMenu.draw()==actions,'item submenu keeps native drawing')
+PartyMenu.mode='action'
+PartyMenu.ACTIONS={'SUMMARY','CANCEL'}
+assert(PartyMenu.draw()==PartyMenu.ACTIONS,'short lists retain their original layout')
 options.hm_without_move=true
 local candidate={hp=10,isEgg=false};assert(hooks['fieldmove.eligibility'](function()end,'SURF',{party={candidate}})==candidate)
 assert(hooks['fieldmove.eligibility'](function()end,'TELEPORT',{party={candidate}})==nil,'only HMs bypass learned move')
 stop();stop();assert(Prize.calc()==100 and View.flashRadius()==50 and Message.show('text',{}).speed==nil,'native methods restored')
+assert(PartyMenu.draw==nativeDraw,'party renderer restored when QoL unloads')
 local build=assert(loadfile(root..'/settings.lua'))();local en,pt=build('en'),build('pt-BR');assert(#en==14 and #pt==14)
 for i,r in ipairs(en)do assert(r.key==pt[i].key and r.label~=nil and pt[i].label~=nil)end
-print('PASS: TM sync/async and sale guard; help; catch heal/rate; XP/money; held items; eggs; Flash; text; HM; bilingual settings; cleanup')
-
-assert(build()[1].default=='en' and build()[2].label==en[2].label and pt[2].label~=en[2].label)
+local defaultLanguage=arg[2] or 'en'
+local defaultSettings=defaultLanguage=='en' and en or pt
+assert(build()[1].default==defaultLanguage and build()[2].label==defaultSettings[2].label and pt[2].label~=en[2].label)
+print('PASS: QoL features, HM action scrolling, native state restoration and bilingual settings')

@@ -1,4 +1,4 @@
-# Qol - Jo5-k — 0.1.0
+# Qol - Jo5-k — 0.1.1
 
 Qualidade de vida opcional para Pokémon Emerald, Ruby, Sapphire, FireRed e LeafGreen no G1R **0.3.97+ / API 3**.
 

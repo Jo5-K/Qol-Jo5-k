@@ -34,6 +34,24 @@ return function(mod,option)
   return nextFn(bag,id,qty)
  end)
  local FieldMoves=require('src.core.game3.field_moves')
+ local PartyMenu=require('src.ui.game3.party_menu')
+ local visibleRows=8
+ -- Draw a window into the action list. Native navigation and callbacks
+ -- continue to use the full list and its absolute cursor.
+ wrap(PartyMenu,'draw',function(nextFn,...)
+  local actions,cursor=PartyMenu.ACTIONS,PartyMenu.actionCursor
+  if not PartyMenu.open or PartyMenu.mode~='action' or not actions or #actions<=visibleRows then
+   return nextFn(...)
+  end
+  local first=math.max(1,cursor-visibleRows+1)
+  local rows={}
+  for i=1,visibleRows do rows[i]=actions[first+i-1] end
+  PartyMenu.ACTIONS,PartyMenu.actionCursor=rows,cursor-first+1
+  local result=pack(pcall(nextFn,...))
+  PartyMenu.ACTIONS,PartyMenu.actionCursor=actions,cursor
+  if not result[1] then error(result[2],0) end
+  return unpack(result,2,result.n)
+ end)
  local hm={CUT=true,FLY=true,SURF=true,STRENGTH=true,FLASH=true,ROCK_SMASH=true,WATERFALL=true,DIVE=true}
  mod.hooks:wrap('fieldmove.eligibility',function(nextFn,move,ctx)
   local native=nextFn(move,ctx)
@@ -60,7 +78,7 @@ return function(mod,option)
  mod.hooks:wrap('ui.party.submenu',function(nextFn,game,rows,mon,ctx)
   rows=nextFn(game,rows,mon,ctx)
   if not enabled('hm_without_move')or(ctx and ctx.battle)then return rows end
-  local PartyMenu=require('src.ui.game3.party_menu');local raw=PartyMenu._party and PartyMenu._party[PartyMenu.cursor]
+  local raw=PartyMenu._party and PartyMenu._party[PartyMenu.cursor]
   if not raw or raw.isEgg or raw.egg or (tonumber(raw.hp)or 0)<=0 then return rows end
   local Space=require('src.core.game3.scripting.space')
   local existing={};for _,r in ipairs(rows or {})do if r.action then existing[r.action]=true end end
