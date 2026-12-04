@@ -35,6 +35,7 @@ return function(mod,option)
   return nextFn(bag,id,qty)
  end)
  local FieldMoves=require('src.core.game3.field_moves')
+ local Pokemon=require('src.core.game3.pokemon')
  local PartyMenu=require('src.ui.game3.party_menu')
  local visibleRows=8
  -- Draw a window into the action list. Native navigation and callbacks
@@ -59,6 +60,10 @@ return function(mod,option)
  local hmMoves={'CUT','FLY','SURF','STRENGTH','FLASH','ROCK_SMASH','WATERFALL','DIVE'}
  local hmItems={}
  for index,move in ipairs(hmMoves)do hmItems[move]=Items.FIRST_HM+index-1 end
+ local function canUseHm(mon,move)
+  return mon and not mon.egg and not mon.isEgg and (tonumber(mon.hp)or 0)>0
+   and Pokemon.canLearnTmItem(tonumber(mon.species or mon.speciesId),hmItems[move])
+ end
  local function hmUnlocked(move,context)
   context=context or {}
   local activeSession=context.session or session()
@@ -72,8 +77,8 @@ return function(mod,option)
  mod.hooks:wrap('fieldmove.eligibility',function(nextFn,move,ctx)
   local native=nextFn(move,ctx)
   if native or not enabled('hm_without_move')or not hmItems[move]then return native end
-  if hoenn and not hmUnlocked(move,ctx)then return native end
-  for _,mon in ipairs(ctx.party or {})do if not mon.egg and not mon.isEgg and (tonumber(mon.hp)or 0)>0 then return mon end end
+  if not hmUnlocked(move,ctx)then return native end
+  for _,mon in ipairs(ctx.party or {})do if canUseHm(mon,move)then return mon end end
  end)
  mod.hooks:wrap('script.command',function(nextFn,ctx,op,row)
   local move=FieldMoves.normalizeMoveId and FieldMoves.normalizeMoveId(row and(row.move or row[1]))
@@ -82,11 +87,11 @@ return function(mod,option)
   local vm=Space.getVm()
   if not vm then return nextFn(ctx,op,row)end
   local activeSession=session()
-  if hoenn and not hmUnlocked(name,{store=vm.store,ctx=vm.ctx,session=activeSession})then return nextFn(ctx,op,row)end
+  if not hmUnlocked(name,{store=vm.store,ctx=vm.ctx,session=activeSession})then return nextFn(ctx,op,row)end
   local party=activeSession and activeSession.party or {}
   local Flags=require('src.core.game3.scripting.flags')
   for i,mon in ipairs(party)do
-   if not mon.isEgg and not mon.egg and (tonumber(mon.hp)or 0)>0 then
+   if canUseHm(mon,name)then
     Flags.setVar(vm.store,vm.ctx,0x800D,i-1);Flags.setVar(vm.store,vm.ctx,0x8004,tonumber(mon.species or mon.speciesId)or 0);return false
    end
   end
@@ -98,14 +103,13 @@ return function(mod,option)
   rows=nextFn(game,rows,mon,ctx)
   if not enabled('hm_without_move')or(ctx and ctx.battle)then return rows end
   local raw=PartyMenu._party and PartyMenu._party[PartyMenu.cursor]
-  if not raw or raw.isEgg or raw.egg or (tonumber(raw.hp)or 0)<=0 then return rows end
   local existing={};for _,r in ipairs(rows or {})do if r.action then existing[r.action]=true end end
   for _,name in ipairs(hmMoves)do
    local action=name:gsub('_',' ')
-   if not existing[action]and hmUnlocked(name,{session=PartyMenu._session})then
+   if not existing[action]and canUseHm(raw,name)and hmUnlocked(name,{session=PartyMenu._session})then
     local move=mod.content.moves:get(name)
     rows[#rows+1]={label=(move and move.name)or action,onSelect=function()
-     if hoenn and not hmUnlocked(name,{session=PartyMenu._session})then
+     if not canUseHm(raw,name)or not hmUnlocked(name,{session=PartyMenu._session})then
       PartyMenu.showStdMessage(require('src.core.game3.rom_text').plain('gText_CantUseHere'))
       return
      end

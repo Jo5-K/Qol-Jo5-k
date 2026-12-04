@@ -23,6 +23,8 @@ local store={badges={},vars={}}
 local vm={store=store,ctx={}}
 module('src.core.game3.scripting.space',{store=store,vm=vm,getVm=function()return vm end})
 module('src.core.game3.scripting.flags',{setVar=function(target,_,key,value)target.vars[key]=value end})
+local compatibleItem
+module('src.core.game3.pokemon',{canLearnTmItem=function(species,item)return species==25 and item==compatibleItem end})
 local moves={'CUT','FLY','SURF','STRENGTH','FLASH','ROCK_SMASH','WATERFALL','DIVE'}
 module('src.core.game3.field_moves',{
  MOVE_NAME_BY_ID=moves,
@@ -85,10 +87,10 @@ PartyMenu.ACTIONS={'SUMMARY','CANCEL'}
 assert(PartyMenu.draw()==PartyMenu.ACTIONS,'short lists retain their original layout')
 options.hm_without_move=true
 local candidate={hp=10,species=25}
-activeSession.party={candidate}
+activeSession.party={{hp=10,species=1},candidate}
 PartyMenu._party=activeSession.party
 PartyMenu._session=activeSession
-PartyMenu.cursor=1
+PartyMenu.cursor=2
 local function nativeScript()return 'native' end
 local function nativeRows(_,rows)return rows end
 local function nativeEligibility()end
@@ -99,10 +101,13 @@ local function assertHmState(index,canUse)
  local native={action='SUMMARY'}
  local rows=hooks['ui.party.submenu'](nativeRows,nil,{native},candidate,{})
  assert(rows[1]==native and #rows==(canUse and 2 or 1),move..' submenu availability')
+ PartyMenu.cursor=1
+ assert(#hooks['ui.party.submenu'](nativeRows,nil,{},activeSession.party[1],{})==0,'incompatible species has no shortcut')
+ PartyMenu.cursor=2
  store.vars={}
  local result=hooks['script.command'](nativeScript,{},'checkpartymove',{move=index})
  if canUse then
-  assert(result==false and store.vars[0x800D]==0 and store.vars[0x8004]==25,move..' script fallback')
+  assert(result==false and store.vars[0x800D]==1 and store.vars[0x8004]==25,move..' script fallback')
  else
   assert(result=='native' and next(store.vars)==nil,move..' native script result')
  end
@@ -113,6 +118,7 @@ for _,version in ipairs({'emerald','ruby','sapphire'})do
  stop=assert(loadfile(root..'/features.lua'))()(mod,option)
  for index,move in ipairs(moves)do
   local item=338+index
+  compatibleItem=item
   assertHmState(index,false)
   activeSession.bag[item]=1
   assertHmState(index,false)
@@ -121,6 +127,8 @@ for _,version in ipairs({'emerald','ruby','sapphire'})do
   assertHmState(index,false)
   activeSession.bag[item]=1
   assertHmState(index,true)
+  compatibleItem=nil
+  assertHmState(index,false)
   activeSession.bag[item]=nil
   store.badges[move]=nil
  end
